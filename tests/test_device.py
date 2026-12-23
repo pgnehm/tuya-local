@@ -137,6 +137,7 @@ def test_freshness_is_per_dp_and_refreshes_unchanged_reports(subject, mock_api, 
     assert subject.has_returned_state
     assert subject.is_property_fresh("1", 60)
     assert not subject.is_property_fresh("6", 60)
+    assert subject.dp_report_ages == {"1": 0, "6": 61}
     mock_api().status.return_value = {"dps": {"6": "packet"}}
     subject._refresh_cached_state()
     assert subject.is_property_fresh(6, 60)
