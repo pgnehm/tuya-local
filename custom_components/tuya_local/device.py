@@ -585,6 +585,12 @@ class TuyaLocalDevice(object):
             and time() - updated <= max_age
         )
 
+    @property
+    def dp_report_ages(self):
+        """Datapoint report ages in seconds, without exposing their values."""
+        now = time()
+        return {dp: max(0, now - stamp) for dp, stamp in self._dp_updated_at.items()}
+
     def _refresh_cached_state(self):
         new_state = self._api.status()
         if new_state:

@@ -376,7 +376,7 @@ class TuyaEntityConfig:
         if max_age is not None and any(
             not device.is_property_fresh(dp.id, max_age)
             for dp in self.dps()
-            if not dp.optional
+            if not dp.optional or dp.name == "sensor"
         ):
             return False
         avail_dp = self.find_dps("available")

@@ -151,6 +151,7 @@ def _async_device_as_dict(
         "pending_state": redact_dps(device, device._pending_updates),
         "connected": device._running,
         "force_dps": device._force_dps,
+        "dp_report_ages": device.dp_report_ages,
     }
 
     if device_entry:

@@ -846,6 +846,9 @@ Keep a separate backup and review overrides when upstream profiles change.
 An entity can optionally specify `max_age: 120` (seconds). Its required datapoints
 must have been reported by the physical device within that time to remain
 available. Reports of unrelated datapoints, optimistic commands, and cached
-values do not refresh that deadline. Optional datapoints are excluded. This is
-disabled by default, preserving devices which report only on changes.
+values do not refresh that deadline. Optional attributes are excluded; a sensor's
+value datapoint must still be fresh even if optional for profile matching.
+Availability is evaluated on normal device updates. This is disabled by default,
+preserving devices which report only on changes. Diagnostics also include each
+datapoint's report age, so changing counters cannot conceal stale phase data.
 

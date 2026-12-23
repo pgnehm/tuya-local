@@ -70,3 +70,17 @@ def test_freshness_applies_only_when_requested():
     device.is_property_fresh.reset_mock()
     assert entity.available(device)
     device.is_property_fresh.assert_not_called()
+
+
+def test_optional_sensor_value_must_still_be_fresh():
+    """Optional describes profile matching, not permission to show stale power."""
+    config = {
+        "entity": "sensor",
+        "max_age": 120,
+        "dps": [{"id": 6, "type": "integer", "name": "sensor", "optional": True}],
+    }
+    entity = device_config.TuyaEntityConfig(Mock(), config)
+    device = Mock(has_returned_state=True)
+    device.is_property_fresh.return_value = False
+    assert not entity.available(device)
+    device.is_property_fresh.assert_called_once_with("6", 120)
