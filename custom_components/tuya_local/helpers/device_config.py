@@ -9,7 +9,7 @@ from datetime import datetime
 from fnmatch import fnmatch
 from numbers import Number
 from os import scandir
-from os.path import dirname, exists, join, splitext
+from os.path import basename, dirname, exists, join, splitext
 
 from homeassistant.util import slugify
 from homeassistant.util.yaml import load_yaml
@@ -102,9 +102,8 @@ class TuyaDeviceConfig:
         """Initialize the device config.
         Args:
             fname (string): The filename of the yaml config to load."""
-        _CONFIG_DIR = dirname(config_dir.__file__)
         self._fname = fname
-        filename = join(_CONFIG_DIR, fname)
+        filename = _config_path(fname)
         self._config = load_yaml(filename)
         _LOGGER.debug("Loaded device config %s", fname)
 
@@ -373,6 +372,13 @@ class TuyaEntityConfig:
 
     def available(self, device):
         """Return whether this entity should be available, with state as given."""
+        max_age = self._config.get("max_age")
+        if max_age is not None and any(
+            not device.is_property_fresh(dp.id, max_age)
+            for dp in self.dps()
+            if not dp.optional or dp.name == "sensor"
+        ):
+            return False
         avail_dp = self.find_dps("available")
         if avail_dp and device.has_returned_state:
             return avail_dp.get_value(device)
@@ -1185,14 +1191,38 @@ class TuyaDpsConfig:
         return {"priority": priority, "icon": icon}
 
 
-def available_configs():
-    """List the available config files."""
-    _CONFIG_DIR = dirname(config_dir.__file__)
+def _config_directories():
+    """Prefer administrator profiles outside the integration update directory."""
+    packaged = dirname(config_dir.__file__)
+    return (join(packaged, "..", "..", "..", "tuya_local_devices"), packaged)
 
-    with scandir(_CONFIG_DIR) as entries:
-        for direntry in entries:
-            if direntry.is_file() and fnmatch(direntry.name, "*.yaml"):
-                yield direntry.name
+
+def _config_path(fname):
+    """Resolve a profile by filename; never allow directory traversal."""
+    if basename(fname) != fname or "\\" in fname:
+        raise ValueError("Device profile must be a filename")
+    for directory in _config_directories():
+        path = join(directory, fname)
+        if exists(path):
+            return path
+    return join(dirname(config_dir.__file__), fname)
+
+
+def available_configs():
+    """List custom and packaged profiles, with each filename included once."""
+    seen = set()
+    for directory in _config_directories():
+        if not exists(directory):
+            continue
+        with scandir(directory) as entries:
+            for direntry in entries:
+                if (
+                    direntry.is_file()
+                    and fnmatch(direntry.name, "*.yaml")
+                    and direntry.name not in seen
+                ):
+                    seen.add(direntry.name)
+                    yield direntry.name
 
 
 def possible_matches(dps, product_ids=None):
@@ -1211,9 +1241,8 @@ def get_config(conf_type):
     """
     Return a config to use with config_type.
     """
-    _CONFIG_DIR = dirname(config_dir.__file__)
     fname = conf_type + ".yaml"
-    fpath = join(_CONFIG_DIR, fname)
+    fpath = _config_path(fname)
     if exists(fpath):
         return TuyaDeviceConfig(fname)
     else:

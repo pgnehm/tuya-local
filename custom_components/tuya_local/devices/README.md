@@ -833,3 +833,22 @@ to use it for other length timers.
 
 - **away_mode** (optional, boolean): a dp to control whether the water heater is in away mode.
 
+# Profiles kept outside integration updates
+
+Administrator-maintained profiles can be placed in
+`<Home Assistant config>/tuya_local_devices/`. They use the same YAML format and
+filename rules as packaged profiles. A custom file takes precedence over a
+packaged file with the same filename, and is included in device matching once.
+Integration updates do not replace this directory. Invalid custom YAML raises a
+configuration error rather than silently falling back to another device map.
+Keep a separate backup and review overrides when upstream profiles change.
+
+An entity can optionally specify `max_age: 120` (seconds). Its required datapoints
+must have been reported by the physical device within that time to remain
+available. Reports of unrelated datapoints, optimistic commands, and cached
+values do not refresh that deadline. Optional attributes are excluded; a sensor's
+value datapoint must still be fresh even if optional for profile matching.
+Availability is evaluated on normal device updates. This is disabled by default,
+preserving devices which report only on changes. Diagnostics also include each
+datapoint's report age, so changing counters cannot conceal stale phase data.
+
