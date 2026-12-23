@@ -241,8 +241,9 @@ class TuyaLocalDevice(object):
 
         self._children.append(entity)
         for dp in entity._config.dps():
-            if dp.force and dp.id not in self._force_dps:
-                self._force_dps.append(int(dp.id))
+            dp_id = int(dp.id)
+            if dp.force and dp_id not in self._force_dps:
+                self._force_dps.append(dp_id)
 
         if not self._running and not self._startup_listener:
             self.start()
@@ -270,6 +271,7 @@ class TuyaLocalDevice(object):
                         log_json(poll),
                     )
                     full_poll = poll.pop("full_poll", False)
+                    self._record_dp_updates(poll)
                     self._cached_state = self._cached_state | poll
                     self._cached_state["updated_at"] = time()
                     self._remove_properties_from_pending_updates(poll)
@@ -293,6 +295,7 @@ class TuyaLocalDevice(object):
                             for dp in entity._config.dps():
                                 if not dp.persist and dp.id not in poll:
                                     self._cached_state.pop(dp.id, None)
+                                    self._dp_updated_at.pop(dp.id, None)
                         entity.schedule_update_ha_state()
                 else:
                     _LOGGER.debug(
@@ -561,14 +564,32 @@ class TuyaLocalDevice(object):
 
     def _reset_cached_state(self):
         self._cached_state = {"updated_at": 0}
+        self._dp_updated_at = {}
         self._pending_updates = {}
         self._last_connection = 0
         self._last_full_poll = 0
+
+    def _record_dp_updates(self, dps):
+        """Record real device reports, including reports with unchanged values."""
+        now = time()
+        for dp_id in dps:
+            if dp_id != "updated_at":
+                self._dp_updated_at[str(dp_id)] = now
+
+    def is_property_fresh(self, dp_id, max_age):
+        """Check one datapoint without treating other reports as its refresh."""
+        updated = self._dp_updated_at.get(str(dp_id))
+        return (
+            str(dp_id) in self._cached_state
+            and updated is not None
+            and time() - updated <= max_age
+        )
 
     def _refresh_cached_state(self):
         new_state = self._api.status()
         if new_state:
             if "Err" not in new_state:
+                self._record_dp_updates(new_state.get("dps", {}))
                 self._cached_state = self._cached_state | new_state.get("dps", {})
                 self._cached_state["updated_at"] = time()
                 for entity in self._children:
@@ -576,6 +597,7 @@ class TuyaLocalDevice(object):
                         # Clear non-persistant dps that were not in the poll
                         if not dp.persist and dp.id not in new_state.get("dps", {}):
                             self._cached_state.pop(dp.id, None)
+                            self._dp_updated_at.pop(dp.id, None)
                     entity.schedule_update_ha_state()
             elif self._api_working_protocol_failures == 1:
                 _LOGGER.warning(

@@ -1088,10 +1088,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     for e in device_conf.all_entities():
         entities.add(e.entity)
 
+    # Keep the platforms actually forwarded. The profile can change on disk
+    # before unload, so re-reading it cannot reliably describe this setup.
+    entry.runtime_data = frozenset(entities)
     await hass.config_entries.async_forward_entry_setups(entry, entities)
     await async_setup_services(hass, entities)
 
-    entry.add_update_listener(async_update_entry)
+    entry.async_on_unload(entry.add_update_listener(async_update_entry))
 
     return True
 
@@ -1106,21 +1109,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         await async_delete_device(hass, config)
         return True
 
-    device_conf = await hass.async_add_executor_job(
-        get_config,
-        config[CONF_TYPE],
-    )
-    if device_conf is None:
-        _LOGGER.error(NOT_FOUND, config[CONF_TYPE])
+    if not await hass.config_entries.async_unload_platforms(entry, entry.runtime_data):
         return False
-
-    entities = {}
-    for e in device_conf.all_entities():
-        if e.config_id in data:
-            entities[e.entity] = True
-
-    for e in entities:
-        await hass.config_entries.async_forward_entry_unload(entry, e)
 
     await async_delete_device(hass, config)
     domain_data.pop(device_id, None)
