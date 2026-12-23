@@ -113,6 +113,43 @@ def test_has_returned_state(subject):
     assert not subject.has_returned_state
 
 
+def test_force_dps_are_unique_integers_across_entities(subject, mocker):
+    """Multiple phase sensors must request their shared raw packet only once."""
+    subject.start = mocker.Mock()
+    for ids in (("6", "6"), ("6", "7"), ("7", "8")):
+        entity = mocker.Mock()
+        entity._config.dps.return_value = [
+            mocker.Mock(id=dp_id, force=True) for dp_id in ids
+        ]
+        subject.register_entity(entity)
+    assert subject._force_dps == [6, 7, 8]
+
+
+def test_freshness_is_per_dp_and_refreshes_unchanged_reports(subject, mock_api, mocker):
+    """Counter updates must not make an old power packet appear live."""
+    clock = mocker.patch("custom_components.tuya_local.device.time", return_value=100)
+    mock_api().status.return_value = {"dps": {"1": 10, "6": "packet"}}
+    subject._refresh_cached_state()
+    assert subject.is_property_fresh("6", 60)
+    clock.return_value = 161
+    mock_api().status.return_value = {"dps": {"1": 11}}
+    subject._refresh_cached_state()
+    assert subject.has_returned_state
+    assert subject.is_property_fresh("1", 60)
+    assert not subject.is_property_fresh("6", 60)
+    mock_api().status.return_value = {"dps": {"6": "packet"}}
+    subject._refresh_cached_state()
+    assert subject.is_property_fresh(6, 60)
+    subject._reset_cached_state()
+    assert not subject.is_property_fresh("6", 60)
+
+
+def test_anticipated_values_do_not_count_as_device_reports(subject):
+    """An optimistic command must never satisfy freshness checks."""
+    subject.anticipate_property_value("6", 100)
+    assert not subject.is_property_fresh("6", 60)
+
+
 @pytest.mark.asyncio
 async def test_refreshes_state_if_no_cached_state_exists(subject, mocker):
     subject._cached_state = {}
